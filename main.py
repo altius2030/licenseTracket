@@ -36,7 +36,7 @@ from models import (
 APP_TITLE = "License Tracker"
 APP_WIDTH = 1400
 APP_HEIGHT = 800
-APP_VERSION = "1.1.18"
+APP_VERSION = "1.1.19"
 GITHUB_REPO = "altius2030/licenseTracket"
 GITHUB_RELEASES_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DB_PATH = os.path.join(get_app_dir(), "licenses.db")
@@ -1330,40 +1330,56 @@ IMPORT_CATEGORIES = CATEGORIES
 DATE_FIELDS = {"install_date", "id_expiry", "payment_date", "renewal_date", "next_payment"}
 
 # (db field, label shown in UI, extra synonyms for auto-matching)
+# Synonyms include English / raw database column names so exports like
+# «База Данных.xlsx» (headers == DB fields) map automatically.
 IMPORT_FIELD_DEFS = [
     ("full_name", "ФИО",
-     ["фамилия и имя", "фио клиента", "имя", "клиент", "name"]),
+     ["фамилия и имя", "фио клиента", "имя", "клиент", "name",
+      "full name", "full_name", "фио"]),
     ("store_name", "Название магазина",
-     ["магазин", "торговая точка", "название торговой точки", "точка", "store"]),
+     ["магазин", "торговая точка", "название торговой точки", "точка", "store",
+      "store name", "store_name"]),
     ("phone", "Телефон",
-     ["тел", "номер телефона", "телефон 1", "phone", "mobile"]),
+     ["тел", "номер телефона", "телефон 1", "phone", "mobile", "telephone",
+      "tel"]),
     ("email", "Почта",
-     ["email", "e-mail", "мейл", "электронная почта", "почта клиента"]),
+     ["email", "e-mail", "мейл", "электронная почта", "почта клиента",
+      "e mail", "mail"]),
     ("gbs_id", "GBS ID",
-     ["gbsid", "gbs-id", "id лицензии", "license id"]),
+     ["gbsid", "gbs-id", "id лицензии", "license id", "gbs id", "gbs_id"]),
     ("license_key", "Ключ",
-     ["ключ лицензии", "лицензионный ключ", "license key", "key"]),
+     ["ключ лицензии", "лицензионный ключ", "license key", "key",
+      "license_key"]),
     ("install_date", "Дата установки",
-     ["дата установки", "установка", "install date"]),
+     ["дата установки", "установка", "install date", "install_date"]),
     ("id_expiry", "Срок ID",
-     ["срок id", "срок действия", "действует до", "expiry", "expiration"]),
+     ["срок id", "срок действия", "действует до", "expiry", "expiration",
+      "id expiry", "id_expiry", "срок id"]),
     ("payment_date", "Дата оплаты",
-     ["дата оплаты", "срок когда оплатил", "оплатил", "payment date"]),
+     ["дата оплаты", "срок когда оплатил", "оплатил", "payment date",
+      "payment_date"]),
     ("renewal_date", "Дата продления",
-     ["дата продления", "продление"]),
+     ["дата продления", "продление", "renewal date", "renewal_date"]),
     ("next_payment", "Следующая оплата",
-     ["следующая оплата", "след оплата", "след. оплата", "next payment"]),
+     ["следующая оплата", "след оплата", "след. оплата", "next payment",
+      "next_payment"]),
     ("activation_period", "Срок активации",
-     ["срок активации", "период активации"]),
-    ("address", "Адрес", ["адрес"]),
-    ("row_number", "№", ["номер", "п/п"]),
-    ("sent_info", "Отправлено", ["отправлено"]),
-    ("activation_info", "Активация и срок", ["активация и срок"]),
-    ("payment_info", "Оплата (текст)", ["оплата", "payment info"]),
-    ("receipt_number", "№ квитанции", ["квитанция", "номер квитанции"]),
+     ["срок активации", "период активации", "activation period",
+      "activation_period"]),
+    ("address", "Адрес", ["адрес", "address"]),
+    ("row_number", "№", ["номер", "п/п", "row number", "#", "no"]),
+    ("sent_info", "Отправлено", ["отправлено", "sent info", "sent_info"]),
+    ("activation_info", "Активация и срок",
+     ["активация и срок", "activation info", "activation_info"]),
+    ("payment_info", "Оплата (текст)",
+     ["оплата", "payment info", "payment_info"]),
+    ("receipt_number", "№ квитанции",
+     ["квитанция", "номер квитанции", "receipt number", "receipt_number"]),
     ("migrated_from", "Переход с другой программы",
-     ["переход с другой программы", "переход"]),
-    ("comment", "Комментарий", ["примечание", "коммент"]),
+     ["переход с другой программы", "переход", "migrated from",
+      "migrated_from"]),
+    ("comment", "Комментарий",
+     ["примечание", "коммент", "comment"]),
 ]
 
 
@@ -1685,8 +1701,13 @@ class ImportDialog(ctk.CTkToplevel):
     # ---------- File loading ----------
 
     def _choose_file(self):
+        default_dir = os.path.dirname(EXCEL_SOURCE)
+        if not os.path.isdir(default_dir):
+            default_dir = os.path.join(os.path.expanduser("~"), "Desktop")
         path = filedialog.askopenfilename(
             title="Выберите файл Excel или CSV",
+            initialdir=default_dir,
+            initialfile="База Данных.xlsx",
             filetypes=[
                 ("Excel / CSV", "*.xlsx *.xlsm *.xls *.csv"),
                 ("Excel", "*.xlsx *.xlsm *.xls"),
@@ -2165,6 +2186,14 @@ class LicenseTrackerApp(ctk.CTk):
             font=ctk.CTkFont(size=13)
         ).pack(side="right", padx=4, pady=14)
 
+        # Clear database button (destructive, with confirmation)
+        ctk.CTkButton(
+            tf, text="🧹 Очистить БД", command=self._on_clear_database,
+            width=125, height=36, corner_radius=8,
+            fg_color="#e5484d", hover_color="#c73840", text_color="#ffffff",
+            font=ctk.CTkFont(size=12)
+        ).pack(side="left", padx=(12, 6), pady=14)
+
         # Search (left side)
         self.search_var = ctk.StringVar()
         self.search_entry = ctk.CTkEntry(
@@ -2604,6 +2633,57 @@ class LicenseTrackerApp(ctk.CTk):
                 self.tree.column(col_id, width=col_width, minwidth=55, anchor="w")
             else:
                 self.tree.column(col_id, width=0, minwidth=0, stretch=False)
+
+    def _on_clear_database(self):
+        """Delete all licenses and comments (with confirmation + backup)."""
+        try:
+            count = self.db.count_licenses()
+        except Exception:
+            count = 0
+
+        if not messagebox.askyesno(
+            "Очистка базы данных",
+            f"В базе {count} записей.\n\n"
+            "Будут удалены ВСЕ лицензии и комментарии.\n"
+            "Настройки приложения сохранятся.\n\n"
+            "Продолжить?",
+            parent=self,
+        ):
+            return
+
+        if not messagebox.askyesno(
+            "Подтверждение",
+            "Это действие нельзя отменить (будет создана резервная копия).\n\n"
+            "Точно очистить базу данных?",
+            parent=self,
+        ):
+            return
+
+        try:
+            self._pre_op_backup()
+            removed = self.db.clear_all()
+            self.db.log_activity("clear", f"База данных очищена: удалено записей — {removed}")
+        except Exception as e:
+            messagebox.showerror("Ошибка", f"Не удалось очистить базу: {e}", parent=self)
+            return
+
+        self.current_sheet = ""
+        self.filter_text = ""
+        self.search_var.set("")
+        self.status_filter_var.set("Все")
+        self.days_filter_var.set("Все")
+
+        self._load_categories()
+        self._load_sheets()
+        self._refresh_data()
+
+        messagebox.showinfo(
+            "Очистка завершена",
+            f"Удалено записей: {removed}\n\n"
+            "Резервная копия сохранена в папке «Документы».\n"
+            "Теперь можно выполнить импорт из Excel.",
+            parent=self,
+        )
 
     def _backup_database(self):
         """Save a copy of the database to a user-chosen location."""

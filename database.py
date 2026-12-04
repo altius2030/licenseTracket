@@ -264,6 +264,26 @@ class Database:
             conn.commit()
             return cursor.rowcount
 
+    def clear_all(self) -> int:
+        """Delete every license and comment. Returns the number of removed licenses."""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM comments")
+            cursor.execute("DELETE FROM licenses")
+            removed = cursor.rowcount
+            # Keep settings/history, reset autoincrement counters for a clean slate
+            cursor.execute(
+                "DELETE FROM sqlite_sequence WHERE name IN ('licenses','comments')"
+            )
+            conn.commit()
+            return removed
+
+    def count_licenses(self) -> int:
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM licenses")
+            return cursor.fetchone()[0]
+
     def restore_licenses(self, records: List[Dict]) -> int:
         """Restore previously deleted records (and their comments) by id."""
         restored = 0
