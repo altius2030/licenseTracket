@@ -36,7 +36,7 @@ from models import (
 APP_TITLE = "License Tracker"
 APP_WIDTH = 1400
 APP_HEIGHT = 800
-APP_VERSION = "1.1.19"
+APP_VERSION = "1.1.20"
 GITHUB_REPO = "altius2030/licenseTracket"
 GITHUB_RELEASES_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DB_PATH = os.path.join(get_app_dir(), "licenses.db")
@@ -1941,6 +1941,7 @@ class LicenseTrackerApp(ctk.CTk):
         self.filter_text = ""
         self.status_filter = "Все"
         self.days_filter = "Все"
+        self.payment_filter = "Все"
         
         self._build_ui()
         self._load_categories()
@@ -2320,7 +2321,18 @@ class LicenseTrackerApp(ctk.CTk):
             width=175, height=30
         )
         self.days_filter_menu.pack(side="left", pady=12)
-        
+
+        ctk.CTkLabel(bar, text="След. оплата:", font=ctk.CTkFont(size=12),
+                     text_color=TEXT_MUTED).pack(side="left", padx=(14, 6))
+        self.payment_filter_var = ctk.StringVar(value="Все")
+        self.payment_filter_menu = DropdownOption(
+            bar, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней",
+                  "30 дней", "Просроченные", "Без даты"],
+            self.payment_filter_var, command=self._on_filter_change,
+            width=180, height=30
+        )
+        self.payment_filter_menu.pack(side="left", pady=12)
+
         ctk.CTkButton(
             bar, text="Сбросить", width=90, height=30,
             corner_radius=8, fg_color="transparent", border_width=1,
@@ -2672,6 +2684,9 @@ class LicenseTrackerApp(ctk.CTk):
         self.search_var.set("")
         self.status_filter_var.set("Все")
         self.days_filter_var.set("Все")
+        if hasattr(self, "payment_filter_var"):
+            self.payment_filter_var.set("Все")
+        self.payment_filter = "Все"
 
         self._load_categories()
         self._load_sheets()
@@ -3182,9 +3197,12 @@ class LicenseTrackerApp(ctk.CTk):
         self.search_var.set("")
         self.status_filter_var.set("Все")
         self.days_filter_var.set("Все")
+        if hasattr(self, "payment_filter_var"):
+            self.payment_filter_var.set("Все")
         self.filter_text = ""
         self.status_filter = "Все"
         self.days_filter = "Все"
+        self.payment_filter = "Все"
         self._refresh_data()
     
     def _load_categories(self):
@@ -3271,6 +3289,7 @@ class LicenseTrackerApp(ctk.CTk):
         self.filter_text = self.search_var.get().lower()
         self.status_filter = self.status_filter_var.get()
         self.days_filter = self.days_filter_var.get()
+        self.payment_filter = self.payment_filter_var.get()
         self._refresh_data()
     
     def _calc_days_left(self, lic: Dict) -> Optional[int]:
@@ -3315,9 +3334,53 @@ class LicenseTrackerApp(ctk.CTk):
             return 0 <= days_left <= 30
         elif filter_val == "Просроченные":
             return days_left < 0
-        
+
         return True
-    
+
+    def _calc_days_until_payment(self, lic: Dict) -> Optional[int]:
+        """Days until «Следующая оплата» (next_payment). None when not set."""
+        val = lic.get('next_payment')
+        if not val:
+            return None
+        today = date.today()
+        try:
+            if isinstance(val, str):
+                if 'T' in val:
+                    d = datetime.fromisoformat(val.replace('Z', '')).date()
+                else:
+                    d = datetime.strptime(val[:10], "%Y-%m-%d").date()
+            elif isinstance(val, datetime):
+                d = val.date()
+            elif isinstance(val, date):
+                d = val
+            else:
+                return None
+            return (d - today).days
+        except Exception:
+            return None
+
+    def _matches_payment_filter(self, days: Optional[int], filter_val: str) -> bool:
+        """Check days-until-next-payment against the selected filter."""
+        if filter_val == "Все":
+            return True
+        if filter_val == "Без даты":
+            return days is None
+        if days is None:
+            return False
+        if filter_val == "0-3 дня":
+            return 0 <= days <= 3
+        if filter_val == "5 дней":
+            return 0 <= days <= 5
+        if filter_val == "Неделя (7 дней)":
+            return 0 <= days <= 7
+        if filter_val == "10 дней":
+            return 0 <= days <= 10
+        if filter_val == "30 дней":
+            return 0 <= days <= 30
+        if filter_val == "Просроченные":
+            return days < 0
+        return True
+
     def _on_column_sort(self, column):
         if self.sort_column == column:
             self.sort_reverse = not self.sort_reverse
@@ -3343,9 +3406,10 @@ class LicenseTrackerApp(ctk.CTk):
             sheet_name=self.current_sheet if self.current_sheet else None
         )
         
-        # Calculate days_left for each license
+        # Calculate days_left (ID expiry) and payment_days (next payment)
         for lic in licenses:
             lic['days_left'] = self._calc_days_left(lic)
+            lic['payment_days'] = self._calc_days_until_payment(lic)
         
         # Apply filters
         filtered = []
@@ -3374,10 +3438,15 @@ class LicenseTrackerApp(ctk.CTk):
                 if lic.get('status') != status_map.get(self.status_filter):
                     continue
             
-            # Days filter
+            # Days filter (по «Срок ID»)
             if hasattr(self, 'days_filter') and not self._matches_days_filter(lic.get('days_left'), self.days_filter):
                 continue
-            
+
+            # След. оплата filter
+            if getattr(self, 'payment_filter', "Все") != "Все" and \
+                    not self._matches_payment_filter(lic.get('payment_days'), self.payment_filter):
+                continue
+
             filtered.append(lic)
         
         # Sort (dates parsed properly; missing values always go to the bottom)
