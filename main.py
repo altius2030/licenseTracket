@@ -36,7 +36,7 @@ from models import (
 APP_TITLE = "License Tracker"
 APP_WIDTH = 1400
 APP_HEIGHT = 800
-APP_VERSION = "1.1.22"
+APP_VERSION = "1.1.23"
 GITHUB_REPO = "altius2030/licenseTracket"
 GITHUB_RELEASES_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DB_PATH = os.path.join(get_app_dir(), "licenses.db")
@@ -178,8 +178,12 @@ class DropdownOption(ctk.CTkButton):
         # Keep a reference so the popup is not garbage-collected
         self._popup = popup
 
-        item_h = 34
-        max_h = 400
+        try:
+            scale = ctk.ScalingTracker.get_widget_scaling(self)
+        except Exception:
+            scale = 1.0
+        item_h = max(34, int(round(34 * scale)))
+        max_h = int(round(400 * scale))
         n = len(self._values)
         scroll = n > 10
 
@@ -207,7 +211,10 @@ class DropdownOption(ctk.CTkButton):
         popup.update_idletasks()
         self.update_idletasks()
         popup_w = max(self.winfo_width(), 180) + 4
-        popup_h = min(n * item_h + 8, max_h + 4)
+        # Use the real required height: CTkButton renders taller than the
+        # requested `height` (min ~40px), so a fixed formula clipped the last item.
+        natural_h = popup.winfo_reqheight()
+        popup_h = min(max(natural_h, n * item_h + 8), max_h + 4)
 
         btn_x = self.winfo_rootx()
         btn_top = self.winfo_rooty()
