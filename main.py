@@ -36,7 +36,7 @@ from models import (
 APP_TITLE = "License Tracker"
 APP_WIDTH = 1400
 APP_HEIGHT = 800
-APP_VERSION = "1.1.21"
+APP_VERSION = "1.1.22"
 GITHUB_REPO = "altius2030/licenseTracket"
 GITHUB_RELEASES_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DB_PATH = os.path.join(get_app_dir(), "licenses.db")
@@ -2296,67 +2296,72 @@ class LicenseTrackerApp(ctk.CTk):
         self.context_menu.add_command(label="📋  Копировать данные", command=self._on_copy_card_data)
         self.context_menu.add_command(label="🔑  Копировать ID", command=self._on_copy_id)
         
-        # ===== Bottom card: filters + sheet selector =====
+        # ===== Bottom card: filters + sheet selector (two rows, always visible) =====
         bottom = ctk.CTkFrame(page, corner_radius=14, fg_color=BG_PANEL)
         bottom.pack(fill="x", padx=24, pady=(0, 12))
-        
-        bar = ctk.CTkFrame(bottom, fg_color="transparent", height=54)
-        bar.pack(fill="x")
-        bar.pack_propagate(False)
-        
-        ctk.CTkLabel(bar, text="Статус:", font=ctk.CTkFont(size=12),
+
+        bar = ctk.CTkFrame(bottom, fg_color="transparent")
+        bar.pack(fill="x", padx=8, pady=(4, 8))
+
+        row1 = ctk.CTkFrame(bar, fg_color="transparent")
+        row1.pack(fill="x", pady=(6, 2))
+
+        ctk.CTkLabel(row1, text="Статус:", font=ctk.CTkFont(size=12),
                      text_color=TEXT_MUTED).pack(side="left", padx=(16, 6))
         self.status_filter_var = ctk.StringVar(value="Все")
         self.status_filter_menu = DropdownOption(
-            bar, ["Все", "Активна", "Скоро истекает", "Истекла", "Ручная"],
+            row1, ["Все", "Активна", "Скоро истекает", "Истекла", "Ручная"],
             self.status_filter_var, command=self._on_filter_change,
             width=150, height=30
         )
-        self.status_filter_menu.pack(side="left", pady=12)
+        self.status_filter_menu.pack(side="left", pady=8)
 
-        ctk.CTkLabel(bar, text="Срок:", font=ctk.CTkFont(size=12),
+        ctk.CTkLabel(row1, text="По сроку ID:", font=ctk.CTkFont(size=12),
                      text_color=TEXT_MUTED).pack(side="left", padx=(14, 6))
         self.days_filter_var = ctk.StringVar(value="Все")
         self.days_filter_menu = DropdownOption(
-            bar, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней", "30 дней", "Просроченные"],
+            row1, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней", "30 дней", "Просроченные"],
             self.days_filter_var, command=self._on_filter_change,
             width=175, height=30
         )
-        self.days_filter_menu.pack(side="left", pady=12)
+        self.days_filter_menu.pack(side="left", pady=8)
 
-        ctk.CTkLabel(bar, text="След. оплата:", font=ctk.CTkFont(size=12),
+        ctk.CTkLabel(row1, text="По след. оплате:", font=ctk.CTkFont(size=12),
                      text_color=TEXT_MUTED).pack(side="left", padx=(14, 6))
         self.payment_filter_var = ctk.StringVar(value="Все")
         self.payment_filter_menu = DropdownOption(
-            bar, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней",
-                  "30 дней", "Просроченные", "Без даты", "Свой период…"],
+            row1, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней",
+                   "30 дней", "Просроченные", "Без даты", "Свой период…"],
             self.payment_filter_var, command=self._on_filter_change,
             width=180, height=30
         )
-        self.payment_filter_menu.pack(side="left", pady=12)
+        self.payment_filter_menu.pack(side="left", pady=8)
+
+        row2 = ctk.CTkFrame(bar, fg_color="transparent")
+        row2.pack(fill="x", pady=(2, 4))
 
         ctk.CTkButton(
-            bar, text="Сбросить", width=90, height=30,
+            row2, text="Сбросить", width=90, height=30,
             corner_radius=8, fg_color="transparent", border_width=1,
             border_color=BORDER, text_color=TEXT_MUTED,
             hover_color=BG_PANEL_2, font=ctk.CTkFont(size=11),
             command=self._reset_filters
-        ).pack(side="left", padx=14, pady=12)
-        
-        self.info_label = ctk.CTkLabel(bar, text="", font=ctk.CTkFont(size=11), text_color=TEXT_MUTED)
+        ).pack(side="left", padx=(16, 8))
+
+        self.info_label = ctk.CTkLabel(row2, text="", font=ctk.CTkFont(size=11), text_color=TEXT_MUTED)
         self.info_label.pack(side="left", padx=8)
-        
-        ctk.CTkLabel(bar, text="Лист:", font=ctk.CTkFont(size=12),
+
+        ctk.CTkLabel(row2, text="Лист:", font=ctk.CTkFont(size=12),
                      text_color=TEXT_MUTED).pack(side="right", padx=(10, 6))
         self.sheet_seg = ctk.CTkSegmentedButton(
-            bar, height=30, font=ctk.CTkFont(size=11),
+            row2, height=30, font=ctk.CTkFont(size=11),
             selected_color=ACCENT, selected_hover_color=ACCENT_HOVER,
             unselected_color=BG_PANEL_2, unselected_hover_color=BORDER,
             text_color=TEXT_MAIN,
             fg_color=BG_PANEL_2, border_width=0,
             command=self._on_sheet_change
         )
-        self.sheet_seg.pack(side="right", padx=(0, 16), pady=12)
+        self.sheet_seg.pack(side="right", padx=(0, 16))
         
         # ===== Stat chips card =====
         stats_card = ctk.CTkFrame(page, corner_radius=14, fg_color=BG_PANEL)
