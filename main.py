@@ -3420,7 +3420,7 @@ class LicenseTrackerApp(ctk.CTk):
         """Dialog for a manual next-payment date range (Свой период…)."""
         dlg = ctk.CTkToplevel(self)
         dlg.title("Период следующей оплаты")
-        dlg.geometry("380x190")
+        dlg.geometry("440x300")
         dlg.resizable(False, False)
         dlg.transient(self)
         dlg.configure(fg_color=BG_PANEL)
@@ -3429,10 +3429,7 @@ class LicenseTrackerApp(ctk.CTk):
         ctk.CTkLabel(
             dlg, text="Выберите диапазон дат «Следующая оплата»",
             font=ctk.CTkFont(size=13, weight="bold"), text_color=TEXT_MAIN,
-        ).pack(pady=(16, 10), padx=20, anchor="w")
-
-        row = ctk.CTkFrame(dlg, fg_color="transparent")
-        row.pack(fill="x", padx=20)
+        ).pack(pady=(20, 6), padx=20, anchor="w")
 
         from_var = ctk.StringVar(
             value=self.payment_from.strftime("%d.%m.%Y") if self.payment_from else ""
@@ -3441,35 +3438,36 @@ class LicenseTrackerApp(ctk.CTk):
             value=self.payment_to.strftime("%d.%m.%Y") if self.payment_to else ""
         )
 
-        ctk.CTkLabel(row, text="С:", width=24, anchor="w",
-                     font=ctk.CTkFont(size=12), text_color=TEXT_MUTED).pack(side="left")
-        from_entry = ctk.CTkEntry(row, textvariable=from_var, width=100, height=32,
-                                  placeholder_text="ДД.ММ.ГГГГ", corner_radius=8,
-                                  fg_color=BG_PANEL_2, border_color=BORDER)
-        from_entry.pack(side="left", padx=(2, 6))
-        ctk.CTkButton(row, text="📅", width=34, height=32, corner_radius=8,
-                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
-                      command=lambda: self._pick_date_into(from_var)).pack(side="left")
+        def make_row(label_text, var):
+            row = ctk.CTkFrame(dlg, fg_color="transparent")
+            row.pack(fill="x", padx=20, pady=7)
+            ctk.CTkLabel(row, text=label_text, width=34, anchor="w",
+                         font=ctk.CTkFont(size=13), text_color=TEXT_MAIN).pack(side="left")
+            ctk.CTkEntry(row, textvariable=var, width=150, height=36,
+                         placeholder_text="ДД.ММ.ГГГГ", corner_radius=8,
+                         fg_color=BG_PANEL_2, border_color=BORDER).pack(side="left", padx=(4, 6))
+            ctk.CTkButton(row, text="📅", width=40, height=36, corner_radius=8,
+                          fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                          command=lambda: self._pick_date_into(var)).pack(side="left")
+            return row
 
-        ctk.CTkLabel(row, text="По:", width=30, anchor="w", padx=(12, 0),
-                     font=ctk.CTkFont(size=12), text_color=TEXT_MUTED).pack(side="left")
-        to_entry = ctk.CTkEntry(row, textvariable=to_var, width=100, height=32,
-                                placeholder_text="ДД.ММ.ГГГГ", corner_radius=8,
-                                fg_color=BG_PANEL_2, border_color=BORDER)
-        to_entry.pack(side="left", padx=(2, 6))
-        ctk.CTkButton(row, text="📅", width=34, height=32, corner_radius=8,
-                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
-                      command=lambda: self._pick_date_into(to_var)).pack(side="left")
+        make_row("С:", from_var)
+        make_row("По:", to_var)
 
-        hint = ctk.CTkLabel(dlg, text="Оставьте поле пустым, чтобы не ограничивать с этой стороны.",
-                            font=ctk.CTkFont(size=10), text_color=TEXT_MUTED)
-        hint.pack(pady=(8, 0), padx=20, anchor="w")
+        ctk.CTkLabel(
+            dlg, text="Оставьте поле пустым, чтобы не ограничивать с этой стороны.",
+            font=ctk.CTkFont(size=10), text_color=TEXT_MUTED,
+        ).pack(pady=(2, 0), padx=20, anchor="w")
 
         def apply():
             f = from_var.get().strip()
             t = to_var.get().strip()
-            d_from = datetime.strptime(f, "%d.%m.%Y").date() if f else None
-            d_to = datetime.strptime(t, "%d.%m.%Y").date() if t else None
+            try:
+                d_from = datetime.strptime(f, "%d.%m.%Y").date() if f else None
+                d_to = datetime.strptime(t, "%d.%m.%Y").date() if t else None
+            except ValueError:
+                messagebox.showwarning("Период", "Введите даты в формате ДД.ММ.ГГГГ.", parent=dlg)
+                return
             if d_from and d_to and d_from > d_to:
                 messagebox.showwarning("Период", "Дата «С» позже даты «По».", parent=dlg)
                 return
@@ -3478,16 +3476,28 @@ class LicenseTrackerApp(ctk.CTk):
             dlg.destroy()
             self._refresh_data()
 
+        def clear():
+            self.payment_from = None
+            self.payment_to = None
+            self.payment_filter_var.set("Все")
+            self.payment_filter = "Все"
+            dlg.destroy()
+            self._refresh_data()
+
         buttons = ctk.CTkFrame(dlg, fg_color="transparent")
-        buttons.pack(fill="x", padx=20, pady=(12, 14))
-        ctk.CTkButton(buttons, text="Применить", width=120, height=34, corner_radius=8,
+        buttons.pack(fill="x", padx=20, pady=(16, 22))
+        ctk.CTkButton(buttons, text="Применить", width=130, height=40, corner_radius=8,
                       fg_color=ACCENT, hover_color=ACCENT_HOVER,
                       font=ctk.CTkFont(size=13, weight="bold"), command=apply
-                      ).pack(side="left", expand=True, fill="x", padx=(0, 6))
-        ctk.CTkButton(buttons, text="Отмена", width=110, height=34, corner_radius=8,
+                      ).pack(side="left", expand=True, fill="x", padx=(0, 4))
+        ctk.CTkButton(buttons, text="Очистить", width=100, height=40, corner_radius=8,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      font=ctk.CTkFont(size=12), command=clear
+                      ).pack(side="left", expand=True, fill="x", padx=4)
+        ctk.CTkButton(buttons, text="Отмена", width=100, height=40, corner_radius=8,
                       fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
                       font=ctk.CTkFont(size=12), command=dlg.destroy
-                      ).pack(side="right", expand=True, fill="x", padx=(6, 0))
+                      ).pack(side="left", expand=True, fill="x", padx=(4, 0))
 
     def _pick_date_into(self, var):
         """Open a small calendar and write the chosen date into `var` (ДД.ММ.ГГГГ)."""
