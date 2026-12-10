@@ -36,7 +36,7 @@ from models import (
 APP_TITLE = "License Tracker"
 APP_WIDTH = 1400
 APP_HEIGHT = 800
-APP_VERSION = "1.1.20"
+APP_VERSION = "1.1.21"
 GITHUB_REPO = "altius2030/licenseTracket"
 GITHUB_RELEASES_LATEST = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 DB_PATH = os.path.join(get_app_dir(), "licenses.db")
@@ -1942,6 +1942,8 @@ class LicenseTrackerApp(ctk.CTk):
         self.status_filter = "Все"
         self.days_filter = "Все"
         self.payment_filter = "Все"
+        self.payment_from = None
+        self.payment_to = None
         
         self._build_ui()
         self._load_categories()
@@ -2327,7 +2329,7 @@ class LicenseTrackerApp(ctk.CTk):
         self.payment_filter_var = ctk.StringVar(value="Все")
         self.payment_filter_menu = DropdownOption(
             bar, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней",
-                  "30 дней", "Просроченные", "Без даты"],
+                  "30 дней", "Просроченные", "Без даты", "Свой период…"],
             self.payment_filter_var, command=self._on_filter_change,
             width=180, height=30
         )
@@ -3203,6 +3205,8 @@ class LicenseTrackerApp(ctk.CTk):
         self.status_filter = "Все"
         self.days_filter = "Все"
         self.payment_filter = "Все"
+        self.payment_from = None
+        self.payment_to = None
         self._refresh_data()
     
     def _load_categories(self):
@@ -3290,6 +3294,8 @@ class LicenseTrackerApp(ctk.CTk):
         self.status_filter = self.status_filter_var.get()
         self.days_filter = self.days_filter_var.get()
         self.payment_filter = self.payment_filter_var.get()
+        if self.payment_filter == "Свой период…":
+            self._show_payment_range_dialog()
         self._refresh_data()
     
     def _calc_days_left(self, lic: Dict) -> Optional[int]:
@@ -3381,6 +3387,163 @@ class LicenseTrackerApp(ctk.CTk):
             return days < 0
         return True
 
+    def _matches_payment_range(self, val) -> bool:
+        """True when next_payment is inside the custom [from, to] range."""
+        if not self.payment_from and not self.payment_to:
+            return True
+        if not val:
+            return False
+        d = parse_date_any(val)
+        if d is None:
+            return False
+        if isinstance(d, datetime):
+            d = d.date()
+        if self.payment_from and d < self.payment_from:
+            return False
+        if self.payment_to and d > self.payment_to:
+            return False
+        return True
+
+    def _show_payment_range_dialog(self):
+        """Dialog for a manual next-payment date range (Свой период…)."""
+        dlg = ctk.CTkToplevel(self)
+        dlg.title("Период следующей оплаты")
+        dlg.geometry("380x190")
+        dlg.resizable(False, False)
+        dlg.transient(self)
+        dlg.configure(fg_color=BG_PANEL)
+        dlg.after(100, dlg.grab_set)
+
+        ctk.CTkLabel(
+            dlg, text="Выберите диапазон дат «Следующая оплата»",
+            font=ctk.CTkFont(size=13, weight="bold"), text_color=TEXT_MAIN,
+        ).pack(pady=(16, 10), padx=20, anchor="w")
+
+        row = ctk.CTkFrame(dlg, fg_color="transparent")
+        row.pack(fill="x", padx=20)
+
+        from_var = ctk.StringVar(
+            value=self.payment_from.strftime("%d.%m.%Y") if self.payment_from else ""
+        )
+        to_var = ctk.StringVar(
+            value=self.payment_to.strftime("%d.%m.%Y") if self.payment_to else ""
+        )
+
+        ctk.CTkLabel(row, text="С:", width=24, anchor="w",
+                     font=ctk.CTkFont(size=12), text_color=TEXT_MUTED).pack(side="left")
+        from_entry = ctk.CTkEntry(row, textvariable=from_var, width=100, height=32,
+                                  placeholder_text="ДД.ММ.ГГГГ", corner_radius=8,
+                                  fg_color=BG_PANEL_2, border_color=BORDER)
+        from_entry.pack(side="left", padx=(2, 6))
+        ctk.CTkButton(row, text="📅", width=34, height=32, corner_radius=8,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      command=lambda: self._pick_date_into(from_var)).pack(side="left")
+
+        ctk.CTkLabel(row, text="По:", width=30, anchor="w", padx=(12, 0),
+                     font=ctk.CTkFont(size=12), text_color=TEXT_MUTED).pack(side="left")
+        to_entry = ctk.CTkEntry(row, textvariable=to_var, width=100, height=32,
+                                placeholder_text="ДД.ММ.ГГГГ", corner_radius=8,
+                                fg_color=BG_PANEL_2, border_color=BORDER)
+        to_entry.pack(side="left", padx=(2, 6))
+        ctk.CTkButton(row, text="📅", width=34, height=32, corner_radius=8,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      command=lambda: self._pick_date_into(to_var)).pack(side="left")
+
+        hint = ctk.CTkLabel(dlg, text="Оставьте поле пустым, чтобы не ограничивать с этой стороны.",
+                            font=ctk.CTkFont(size=10), text_color=TEXT_MUTED)
+        hint.pack(pady=(8, 0), padx=20, anchor="w")
+
+        def apply():
+            f = from_var.get().strip()
+            t = to_var.get().strip()
+            d_from = datetime.strptime(f, "%d.%m.%Y").date() if f else None
+            d_to = datetime.strptime(t, "%d.%m.%Y").date() if t else None
+            if d_from and d_to and d_from > d_to:
+                messagebox.showwarning("Период", "Дата «С» позже даты «По».", parent=dlg)
+                return
+            self.payment_from = d_from
+            self.payment_to = d_to
+            dlg.destroy()
+            self._refresh_data()
+
+        buttons = ctk.CTkFrame(dlg, fg_color="transparent")
+        buttons.pack(fill="x", padx=20, pady=(12, 14))
+        ctk.CTkButton(buttons, text="Применить", width=120, height=34, corner_radius=8,
+                      fg_color=ACCENT, hover_color=ACCENT_HOVER,
+                      font=ctk.CTkFont(size=13, weight="bold"), command=apply
+                      ).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        ctk.CTkButton(buttons, text="Отмена", width=110, height=34, corner_radius=8,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      font=ctk.CTkFont(size=12), command=dlg.destroy
+                      ).pack(side="right", expand=True, fill="x", padx=(6, 0))
+
+    def _pick_date_into(self, var):
+        """Open a small calendar and write the chosen date into `var` (ДД.ММ.ГГГГ)."""
+        dlg = ctk.CTkToplevel(self)
+        dlg.title("Выбор даты")
+        dlg.geometry("320x320")
+        dlg.resizable(False, False)
+        dlg.transient(self)
+        dlg.configure(fg_color=BG_PANEL)
+        dlg.grab_set()
+
+        today = date.today()
+        state = {"year": today.year, "month": today.month}
+
+        title = ctk.CTkLabel(dlg, text="", font=ctk.CTkFont(size=13, weight="bold"),
+                             text_color=TEXT_MAIN)
+        title.pack(pady=(12, 4))
+
+        def render():
+            title.configure(text=f"{MONTH_NAMES[state['month'] - 1]} {state['year']}")
+            for w in grid.winfo_children():
+                w.destroy()
+            # weekday header
+            for i, wd in enumerate(["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]):
+                ctk.CTkLabel(grid, text=wd, width=38, anchor="center",
+                             font=ctk.CTkFont(size=10), text_color=TEXT_MUTED
+                             ).grid(row=0, column=i, pady=2)
+            first = date(state["year"], state["month"], 1)
+            start_col = first.weekday()  # Monday=0
+            days_in_month = calendar.monthrange(state["year"], state["month"])[1]
+            row, col = 1, start_col
+            for day in range(1, days_in_month + 1):
+                d = date(state["year"], state["month"], day)
+                btn = ctk.CTkButton(
+                    grid, text=str(day), width=38, height=30, corner_radius=6,
+                    fg_color="transparent", hover_color=ACCENT, text_color=TEXT_MAIN,
+                    font=ctk.CTkFont(size=11),
+                    command=lambda dd=d: (var.set(dd.strftime("%d.%m.%Y")), dlg.destroy()),
+                )
+                btn.grid(row=row, column=col, padx=1, pady=1)
+                col += 1
+                if col > 6:
+                    col = 0
+                    row += 1
+
+        nav = ctk.CTkFrame(dlg, fg_color="transparent")
+        nav.pack()
+        ctk.CTkButton(nav, text="◀", width=40, height=28, corner_radius=6,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      command=lambda: (state.__setitem__("month", 12 if state["month"] == 1 else state["month"] - 1),
+                                       state.__setitem__("year", state["year"] - 1 if state["month"] == 12 else state["year"]),
+                                       render())).pack(side="left")
+        ctk.CTkButton(nav, text="▶", width=40, height=28, corner_radius=6,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      command=lambda: (state.__setitem__("month", 1 if state["month"] == 12 else state["month"] + 1),
+                                       state.__setitem__("year", state["year"] + 1 if state["month"] == 1 else state["year"]),
+                                       render())).pack(side="left", padx=8)
+
+        grid = ctk.CTkFrame(dlg, fg_color="transparent")
+        grid.pack(padx=10, pady=(6, 10))
+        render()
+
+        ctk.CTkButton(dlg, text="Сегодня", width=90, height=30, corner_radius=8,
+                      fg_color=BG_PANEL_2, hover_color=BORDER, text_color=TEXT_MAIN,
+                      font=ctk.CTkFont(size=11),
+                      command=lambda: (var.set(today.strftime("%d.%m.%Y")), dlg.destroy())
+                      ).pack(pady=(0, 12))
+
     def _on_column_sort(self, column):
         if self.sort_column == column:
             self.sort_reverse = not self.sort_reverse
@@ -3443,7 +3606,10 @@ class LicenseTrackerApp(ctk.CTk):
                 continue
 
             # След. оплата filter
-            if getattr(self, 'payment_filter', "Все") != "Все" and \
+            if self.payment_filter == "Свой период…":
+                if not self._matches_payment_range(lic.get('next_payment')):
+                    continue
+            elif getattr(self, 'payment_filter', "Все") != "Все" and \
                     not self._matches_payment_filter(lic.get('payment_days'), self.payment_filter):
                 continue
 
@@ -3579,6 +3745,11 @@ class LicenseTrackerApp(ctk.CTk):
         self.stat_chips['manual'].configure(text=str(manual))
         
         sheet_info = f"{self.current_category} · Лист: {self.current_sheet or 'Все'} · Показано: {filtered_count}"
+        if getattr(self, "payment_filter", "Все") == "Свой период…" and (
+                self.payment_from or self.payment_to):
+            f = self.payment_from.strftime("%d.%m.%Y") if self.payment_from else "…"
+            t = self.payment_to.strftime("%d.%m.%Y") if self.payment_to else "…"
+            sheet_info += f" · Оплата: {f} — {t}"
         self.info_label.configure(text=sheet_info)
     
     def _on_add(self):
