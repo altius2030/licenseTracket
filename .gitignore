@@ -19,3 +19,4 @@ __pycache__/
 
 # Temp
 *.log
+setup_build_*.iss

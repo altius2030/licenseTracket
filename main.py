@@ -1951,6 +1951,8 @@ class LicenseTrackerApp(ctk.CTk):
         self.payment_filter = "Все"
         self.payment_from = None
         self.payment_to = None
+        self.id_from = None
+        self.id_to = None
         
         self._build_ui()
         self._load_categories()
@@ -2327,7 +2329,8 @@ class LicenseTrackerApp(ctk.CTk):
                      text_color=TEXT_MUTED).pack(side="left", padx=(14, 6))
         self.days_filter_var = ctk.StringVar(value="Все")
         self.days_filter_menu = DropdownOption(
-            row1, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней", "30 дней", "Просроченные"],
+            row1, ["Все", "0-3 дня", "5 дней", "Неделя (7 дней)", "10 дней", "30 дней",
+                   "Просроченные", "Свой период…"],
             self.days_filter_var, command=self._on_filter_change,
             width=175, height=30
         )
@@ -2698,9 +2701,14 @@ class LicenseTrackerApp(ctk.CTk):
         self.search_var.set("")
         self.status_filter_var.set("Все")
         self.days_filter_var.set("Все")
+        self.days_filter = "Все"
         if hasattr(self, "payment_filter_var"):
             self.payment_filter_var.set("Все")
         self.payment_filter = "Все"
+        self.payment_from = None
+        self.payment_to = None
+        self.id_from = None
+        self.id_to = None
 
         self._load_categories()
         self._load_sheets()
@@ -3219,6 +3227,8 @@ class LicenseTrackerApp(ctk.CTk):
         self.payment_filter = "Все"
         self.payment_from = None
         self.payment_to = None
+        self.id_from = None
+        self.id_to = None
         self._refresh_data()
     
     def _load_categories(self):
@@ -3307,7 +3317,9 @@ class LicenseTrackerApp(ctk.CTk):
         self.days_filter = self.days_filter_var.get()
         self.payment_filter = self.payment_filter_var.get()
         if self.payment_filter == "Свой период…":
-            self._show_payment_range_dialog()
+            self._show_payment_range_dialog("payment")
+        if self.days_filter == "Свой период…":
+            self._show_payment_range_dialog("id")
         self._refresh_data()
     
     def _calc_days_left(self, lic: Dict) -> Optional[int]:
@@ -3399,9 +3411,9 @@ class LicenseTrackerApp(ctk.CTk):
             return days < 0
         return True
 
-    def _matches_payment_range(self, val) -> bool:
-        """True when next_payment is inside the custom [from, to] range."""
-        if not self.payment_from and not self.payment_to:
+    def _matches_date_range(self, val, date_from, date_to) -> bool:
+        """True when a date value is inside the custom [from, to] range."""
+        if not date_from and not date_to:
             return True
         if not val:
             return False
@@ -3410,16 +3422,23 @@ class LicenseTrackerApp(ctk.CTk):
             return False
         if isinstance(d, datetime):
             d = d.date()
-        if self.payment_from and d < self.payment_from:
+        if date_from and d < date_from:
             return False
-        if self.payment_to and d > self.payment_to:
+        if date_to and d > date_to:
             return False
         return True
 
-    def _show_payment_range_dialog(self):
-        """Dialog for a manual next-payment date range (Свой период…)."""
+    def _show_payment_range_dialog(self, kind="payment"):
+        """Dialog for a manual date range (Свой период…). kind: 'payment' or 'id'."""
+        is_id = kind == "id"
+        title = "Период срока ID" if is_id else "Период следующей оплаты"
+        heading = ("Выберите диапазон дат «Срок ID»"
+                   if is_id else "Выберите диапазон дат «Следующая оплата»")
+        d_from = self.id_from if is_id else self.payment_from
+        d_to = self.id_to if is_id else self.payment_to
+
         dlg = ctk.CTkToplevel(self)
-        dlg.title("Период следующей оплаты")
+        dlg.title(title)
         dlg.geometry("440x300")
         dlg.resizable(False, False)
         dlg.transient(self)
@@ -3427,15 +3446,15 @@ class LicenseTrackerApp(ctk.CTk):
         dlg.after(100, dlg.grab_set)
 
         ctk.CTkLabel(
-            dlg, text="Выберите диапазон дат «Следующая оплата»",
+            dlg, text=heading,
             font=ctk.CTkFont(size=13, weight="bold"), text_color=TEXT_MAIN,
         ).pack(pady=(20, 6), padx=20, anchor="w")
 
         from_var = ctk.StringVar(
-            value=self.payment_from.strftime("%d.%m.%Y") if self.payment_from else ""
+            value=d_from.strftime("%d.%m.%Y") if d_from else ""
         )
         to_var = ctk.StringVar(
-            value=self.payment_to.strftime("%d.%m.%Y") if self.payment_to else ""
+            value=d_to.strftime("%d.%m.%Y") if d_to else ""
         )
 
         def make_row(label_text, var):
@@ -3471,16 +3490,30 @@ class LicenseTrackerApp(ctk.CTk):
             if d_from and d_to and d_from > d_to:
                 messagebox.showwarning("Период", "Дата «С» позже даты «По».", parent=dlg)
                 return
-            self.payment_from = d_from
-            self.payment_to = d_to
+            if is_id:
+                self.id_from = d_from
+                self.id_to = d_to
+                self.days_filter_var.set("Свой период…" if (d_from or d_to) else "Все")
+                self.days_filter = self.days_filter_var.get()
+            else:
+                self.payment_from = d_from
+                self.payment_to = d_to
+                self.payment_filter_var.set("Свой период…" if (d_from or d_to) else "Все")
+                self.payment_filter = self.payment_filter_var.get()
             dlg.destroy()
             self._refresh_data()
 
         def clear():
-            self.payment_from = None
-            self.payment_to = None
-            self.payment_filter_var.set("Все")
-            self.payment_filter = "Все"
+            if is_id:
+                self.id_from = None
+                self.id_to = None
+                self.days_filter_var.set("Все")
+                self.days_filter = "Все"
+            else:
+                self.payment_from = None
+                self.payment_to = None
+                self.payment_filter_var.set("Все")
+                self.payment_filter = "Все"
             dlg.destroy()
             self._refresh_data()
 
@@ -3624,12 +3657,15 @@ class LicenseTrackerApp(ctk.CTk):
                     continue
             
             # Days filter (по «Срок ID»)
-            if hasattr(self, 'days_filter') and not self._matches_days_filter(lic.get('days_left'), self.days_filter):
+            if self.days_filter == "Свой период…":
+                if not self._matches_date_range(lic.get('id_expiry'), self.id_from, self.id_to):
+                    continue
+            elif hasattr(self, 'days_filter') and not self._matches_days_filter(lic.get('days_left'), self.days_filter):
                 continue
 
             # След. оплата filter
             if self.payment_filter == "Свой период…":
-                if not self._matches_payment_range(lic.get('next_payment')):
+                if not self._matches_date_range(lic.get('next_payment'), self.payment_from, self.payment_to):
                     continue
             elif getattr(self, 'payment_filter', "Все") != "Все" and \
                     not self._matches_payment_filter(lic.get('payment_days'), self.payment_filter):
@@ -3767,6 +3803,10 @@ class LicenseTrackerApp(ctk.CTk):
         self.stat_chips['manual'].configure(text=str(manual))
         
         sheet_info = f"{self.current_category} · Лист: {self.current_sheet or 'Все'} · Показано: {filtered_count}"
+        if self.days_filter == "Свой период…" and (self.id_from or self.id_to):
+            f = self.id_from.strftime("%d.%m.%Y") if self.id_from else "…"
+            t = self.id_to.strftime("%d.%m.%Y") if self.id_to else "…"
+            sheet_info += f" · Срок ID: {f} — {t}"
         if getattr(self, "payment_filter", "Все") == "Свой период…" and (
                 self.payment_from or self.payment_to):
             f = self.payment_from.strftime("%d.%m.%Y") if self.payment_from else "…"
